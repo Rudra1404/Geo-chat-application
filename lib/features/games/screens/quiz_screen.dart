@@ -58,8 +58,6 @@ class _QuizScreenState extends State<QuizScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
     final serverColor = Color(widget.server.theme.primaryColor);
     final currentUserId = FirebaseAuth.instance.currentUser?.uid;
     final isCreator = _game.players.isNotEmpty && _game.players[0].odavod == currentUserId;

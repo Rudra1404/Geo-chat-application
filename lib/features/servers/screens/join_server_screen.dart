@@ -5,7 +5,6 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../bloc/server_bloc.dart';
 import '../../../data/models/server_model.dart';
 import '../../../data/repositories/server_repository.dart';
-import '../../../data/repositories/chat_repository.dart';
 import '../../../features/chat/screens/chat_screen.dart';
 
 class JoinServerScreen extends StatefulWidget {

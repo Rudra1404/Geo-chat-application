@@ -26,7 +26,6 @@ class _RpsScreenState extends State<RpsScreen> {
   late GameModel _game;
   StreamSubscription? _gameSubscription;
   final _gameRepository = GameRepository();
-  String? _myChoice;
 
   @override
   void initState() {
@@ -285,8 +284,6 @@ class _RpsScreenState extends State<RpsScreen> {
       newState: newState,
       winner: winner,
     );
-
-    setState(() => _myChoice = choice);
   }
 }
 
