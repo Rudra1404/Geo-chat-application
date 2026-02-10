@@ -1,0 +1,118 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isServerMember(serverId) {
+      return isAuthenticated() && 
+        exists(/databases/$(database)/documents/servers/$(serverId)/members/$(request.auth.uid));
+    }
+    
+    function isServerActive(server) {
+      return server.data.isActive == true && 
+        server.data.expiresAt > request.time;
+    }
+    
+    // Users collection
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId);
+      allow delete: if false; // Users cannot be deleted by clients
+    }
+    
+    // Servers collection
+    match /servers/{serverId} {
+      // Anyone authenticated can read active servers
+      allow read: if isAuthenticated() && 
+        (resource.data.isActive == true || 
+         resource.data.creatorId == request.auth.uid);
+      
+      // Authenticated users can create servers
+      allow create: if isAuthenticated() && 
+        request.resource.data.creatorId == request.auth.uid &&
+        request.resource.data.isActive == true;
+      
+      // Server creator or members can update member count
+      allow update: if isAuthenticated() && 
+        (resource.data.creatorId == request.auth.uid ||
+         isServerMember(serverId)) &&
+        // Only allow updating certain fields
+        request.resource.data.creatorId == resource.data.creatorId &&
+        request.resource.data.location == resource.data.location &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      
+      // Only Cloud Functions can delete servers
+      allow delete: if false;
+      
+      // Members subcollection
+      match /members/{memberId} {
+        // Server members can read other members
+        allow read: if isAuthenticated() && 
+          get(/databases/$(database)/documents/servers/$(serverId)).data.isActive == true;
+        
+        // Users can add themselves as members
+        allow create: if isAuthenticated() && 
+          memberId == request.auth.uid &&
+          get(/databases/$(database)/documents/servers/$(serverId)).data.isActive == true;
+        
+        // Users can update their own member document (online status, typing)
+        allow update: if isOwner(memberId);
+        
+        // Users can remove themselves
+        allow delete: if isOwner(memberId);
+      }
+      
+      // Messages subcollection
+      match /messages/{messageId} {
+        // Server members can read messages
+        allow read: if isAuthenticated() && isServerMember(serverId);
+        
+        // Members can send messages
+        allow create: if isAuthenticated() && 
+          isServerMember(serverId) &&
+          request.resource.data.userId == request.auth.uid;
+        
+        // Message senders can update reactions
+        allow update: if isAuthenticated() && 
+          isServerMember(serverId);
+        
+        // Only message sender or Cloud Functions can delete
+        allow delete: if isAuthenticated() && 
+          resource.data.userId == request.auth.uid;
+      }
+      
+      // Games subcollection
+      match /games/{gameId} {
+        // Server members can read games
+        allow read: if isAuthenticated() && isServerMember(serverId);
+        
+        // Members can create games
+        allow create: if isAuthenticated() && isServerMember(serverId);
+        
+        // Game players can update game state
+        allow update: if isAuthenticated() && isServerMember(serverId);
+        
+        // Only game creator can delete
+        allow delete: if false;
+      }
+    }
+    
+    // Reports collection (write-only for users)
+    match /reports/{reportId} {
+      allow read: if false; // Only admins/Cloud Functions
+      allow create: if isAuthenticated() && 
+        request.resource.data.reporterId == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}

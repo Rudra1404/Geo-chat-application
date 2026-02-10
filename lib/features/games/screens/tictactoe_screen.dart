@@ -1,0 +1,325 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import '../../../data/models/game_model.dart';
+import '../../../data/models/server_model.dart';
+import '../../../data/repositories/game_repository.dart';
+
+class TicTacToeScreen extends StatefulWidget {
+  final GameModel game;
+  final ServerModel server;
+  final String username;
+
+  const TicTacToeScreen({
+    super.key,
+    required this.game,
+    required this.server,
+    required this.username,
+  });
+
+  @override
+  State<TicTacToeScreen> createState() => _TicTacToeScreenState();
+}
+
+class _TicTacToeScreenState extends State<TicTacToeScreen> {
+  late GameModel _game;
+  StreamSubscription? _gameSubscription;
+  final _gameRepository = GameRepository();
+
+  @override
+  void initState() {
+    super.initState();
+    _game = widget.game;
+    _subscribeToGame();
+  }
+
+  void _subscribeToGame() {
+    _gameSubscription = _gameRepository
+        .getGameStream(widget.server.id, widget.game.id)
+        .listen((game) {
+      if (game != null && mounted) {
+        setState(() => _game = game);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _gameSubscription?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final serverColor = Color(widget.server.theme.primaryColor);
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    final isMyTurn = _game.currentTurn == currentUserId;
+    final board = List<String?>.from(_game.state['board'] ?? List.filled(9, null));
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Tic Tac Toe'),
+        backgroundColor: Colors.transparent,
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            children: [
+              // Players
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _PlayerCard(
+                    username: _game.players.isNotEmpty 
+                        ? _game.players[0].username 
+                        : 'Waiting...',
+                    symbol: 'X',
+                    isActive: _game.currentTurn == 
+                        (_game.players.isNotEmpty ? _game.players[0].odavod : ''),
+                    color: Colors.blue,
+                  ),
+                  Text(
+                    'VS',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onSurface.withOpacity(0.5),
+                    ),
+                  ),
+                  _PlayerCard(
+                    username: _game.players.length > 1 
+                        ? _game.players[1].username 
+                        : 'Waiting...',
+                    symbol: 'O',
+                    isActive: _game.currentTurn == 
+                        (_game.players.length > 1 ? _game.players[1].odavod : ''),
+                    color: Colors.red,
+                  ),
+                ],
+              ),
+              
+              const SizedBox(height: 32),
+              
+              // Status
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                decoration: BoxDecoration(
+                  color: serverColor.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _getStatusText(),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: serverColor,
+                  ),
+                ),
+              ),
+              
+              const SizedBox(height: 32),
+              
+              // Board
+              Expanded(
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: GridView.builder(
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                      ),
+                      itemCount: 9,
+                      itemBuilder: (context, index) {
+                        return _Cell(
+                          value: board[index],
+                          enabled: isMyTurn && 
+                              _game.status == GameStatus.active && 
+                              board[index] == null,
+                          onTap: () => _makeMove(index),
+                          serverColor: serverColor,
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+              
+              const SizedBox(height: 24),
+              
+              // Play again button (if game is finished)
+              if (_game.status == GameStatus.finished)
+                FilledButton.icon(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Back to Lobby'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: serverColor,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _getStatusText() {
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    
+    if (_game.status == GameStatus.waiting) {
+      return 'Waiting for opponent...';
+    }
+    
+    if (_game.status == GameStatus.finished) {
+      if (_game.winner == null) {
+        return "It's a draw!";
+      }
+      return _game.winner == currentUserId ? 'You won! 🎉' : 'You lost!';
+    }
+    
+    return _game.currentTurn == currentUserId ? 'Your turn!' : "Opponent's turn";
+  }
+
+  Future<void> _makeMove(int index) async {
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    if (currentUserId == null) return;
+
+    final board = List<String?>.from(_game.state['board'] ?? List.filled(9, null));
+    final symbol = _game.players[0].odavod == currentUserId ? 'X' : 'O';
+    board[index] = symbol;
+
+    final winner = _checkWinner(board);
+    final isDraw = winner == null && board.every((cell) => cell != null);
+    final nextTurn = _game.players[0].odavod == currentUserId 
+        ? _game.players[1].odavod 
+        : _game.players[0].odavod;
+
+    await _gameRepository.makeMove(
+      serverId: widget.server.id,
+      gameId: widget.game.id,
+      newState: {
+        'board': board,
+        'moves': (_game.state['moves'] ?? 0) + 1,
+      },
+      nextTurn: winner != null || isDraw ? null : nextTurn,
+      winner: winner != null 
+          ? (symbol == 'X' ? _game.players[0].odavod : _game.players[1].odavod)
+          : (isDraw ? 'draw' : null),
+    );
+  }
+
+  String? _checkWinner(List<String?> board) {
+    const winPatterns = [
+      [0, 1, 2], [3, 4, 5], [6, 7, 8], // Rows
+      [0, 3, 6], [1, 4, 7], [2, 5, 8], // Columns
+      [0, 4, 8], [2, 4, 6],            // Diagonals
+    ];
+
+    for (final pattern in winPatterns) {
+      if (board[pattern[0]] != null &&
+          board[pattern[0]] == board[pattern[1]] &&
+          board[pattern[1]] == board[pattern[2]]) {
+        return board[pattern[0]];
+      }
+    }
+    return null;
+  }
+}
+
+class _PlayerCard extends StatelessWidget {
+  final String username;
+  final String symbol;
+  final bool isActive;
+  final Color color;
+
+  const _PlayerCard({
+    required this.username,
+    required this.symbol,
+    required this.isActive,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isActive ? color.withOpacity(0.1) : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        border: isActive ? Border.all(color: color, width: 2) : null,
+      ),
+      child: Column(
+        children: [
+          Text(
+            symbol,
+            style: TextStyle(
+              fontSize: 32,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            username,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Cell extends StatelessWidget {
+  final String? value;
+  final bool enabled;
+  final VoidCallback onTap;
+  final Color serverColor;
+
+  const _Cell({
+    required this.value,
+    required this.enabled,
+    required this.onTap,
+    required this.serverColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Material(
+      color: value != null
+          ? (value == 'X' ? Colors.blue : Colors.red).withOpacity(0.2)
+          : colorScheme.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(12),
+        child: Center(
+          child: value != null
+              ? Text(
+                  value!,
+                  style: TextStyle(
+                    fontSize: 48,
+                    fontWeight: FontWeight.bold,
+                    color: value == 'X' ? Colors.blue : Colors.red,
+                  ),
+                )
+              : null,
+        ),
+      ),
+    );
+  }
+}
