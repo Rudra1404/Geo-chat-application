@@ -8,6 +8,7 @@ import '../widgets/message_input.dart';
 import '../widgets/typing_indicator.dart';
 import '../widgets/online_users_list.dart';
 import '../../../data/models/server_model.dart';
+import '../../../data/models/member_model.dart';
 import '../../../data/repositories/chat_repository.dart';
 import '../../../data/repositories/server_repository.dart';
 import '../../../shared/widgets/countdown_timer.dart';
@@ -103,9 +104,9 @@ class _ChatView extends StatelessWidget {
         actions: [
           CountdownTimer(expiresAt: server.expiresAt),
           const SizedBox(width: 8),
-          PopupMenuButton(
+          PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert),
-            itemBuilder: (context) => [
+            itemBuilder: (context) => <PopupMenuEntry<String>>[
               PopupMenuItem(
                 value: 'games',
                 child: Row(
@@ -138,7 +139,7 @@ class _ChatView extends StatelessWidget {
                 ),
               ),
             ],
-            onSelected: (value) => _handleMenuAction(context, value),
+            onSelected: (String value) => _handleMenuAction(context, value),
           ),
         ],
       ),
@@ -289,7 +290,7 @@ class _ChatView extends StatelessWidget {
     }
   }
 
-  void _showMembersSheet(BuildContext context, List members) {
+  void _showMembersSheet(BuildContext context, List<MemberModel> members) {
     showModalBottomSheet(
       context: context,
       builder: (_) => OnlineUsersList(

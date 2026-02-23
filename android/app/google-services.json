@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "368055261248",
+    "project_id": "geochat-a1983",
+    "storage_bucket": "geochat-a1983.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:368055261248:android:f22863aaceeb3f3c2427a5",
+        "android_client_info": {
+          "package_name": "com.geochat.geochat"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA4rAkcb_KIkW5Eskm2EIO64wCeSAU22SI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:368055261248:android:5d1150b209bc323c2427a5",
+        "android_client_info": {
+          "package_name": "com.rudra.geochat"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA4rAkcb_KIkW5Eskm2EIO64wCeSAU22SI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
