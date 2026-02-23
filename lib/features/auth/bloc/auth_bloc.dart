@@ -15,21 +15,13 @@ abstract class AuthEvent extends Equatable {
 
 class AuthCheckRequested extends AuthEvent {}
 
-class SendOtpRequested extends AuthEvent {
+class SignInRequested extends AuthEvent {
   final String email;
-  const SendOtpRequested(this.email);
+  final String password;
+  const SignInRequested({required this.email, required this.password});
 
   @override
-  List<Object?> get props => [email];
-}
-
-class VerifyOtpRequested extends AuthEvent {
-  final String email;
-  final String link;
-  const VerifyOtpRequested({required this.email, required this.link});
-
-  @override
-  List<Object?> get props => [email, link];
+  List<Object?> get props => [email, password];
 }
 
 class SignOutRequested extends AuthEvent {}
@@ -45,14 +37,6 @@ abstract class AuthState extends Equatable {
 class AuthInitial extends AuthState {}
 
 class AuthLoading extends AuthState {}
-
-class OtpSent extends AuthState {
-  final String email;
-  const OtpSent({required this.email});
-
-  @override
-  List<Object?> get props => [email];
-}
 
 class Authenticated extends AuthState {
   final User user;
@@ -75,22 +59,13 @@ class AuthError extends AuthState {
 // Bloc
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final AuthRepository authRepository;
-  StreamSubscription<User?>? _authSubscription;
 
   AuthBloc({required this.authRepository}) : super(AuthInitial()) {
     on<AuthCheckRequested>(_onAuthCheckRequested);
-    on<SendOtpRequested>(_onSendOtpRequested);
-    on<VerifyOtpRequested>(_onVerifyOtpRequested);
+    on<SignInRequested>(_onSignInRequested);
     on<SignOutRequested>(_onSignOutRequested);
 
-    // Listen to auth state changes
-    _authSubscription = authRepository.authStateChanges.listen((user) {
-      if (user != null) {
-        add(AuthCheckRequested());
-      }
-    });
-
-    // Check initial auth state
+    // Check initial auth state — always show login screen first
     add(AuthCheckRequested());
   }
 
@@ -98,40 +73,31 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthCheckRequested event,
     Emitter<AuthState> emit,
   ) async {
-    final user = authRepository.currentUser;
-    if (user != null) {
-      emit(Authenticated(user));
-    } else {
-      emit(Unauthenticated());
-    }
+    // Always show login screen on cold start
+    // Users need to "log in" with their email each session
+    print('[AUTH_BLOC] Checking auth → showing login');
+    await authRepository.signOut();
+    emit(Unauthenticated());
   }
 
-  Future<void> _onSendOtpRequested(
-    SendOtpRequested event,
+  Future<void> _onSignInRequested(
+    SignInRequested event,
     Emitter<AuthState> emit,
   ) async {
+    print('[AUTH_BLOC] SignInRequested: ${event.email}');
     emit(AuthLoading());
     try {
-      await authRepository.sendSignInLink(event.email);
-      emit(OtpSent(email: event.email));
-    } catch (e) {
-      emit(AuthError(e.toString()));
-    }
-  }
-
-  Future<void> _onVerifyOtpRequested(
-    VerifyOtpRequested event,
-    Emitter<AuthState> emit,
-  ) async {
-    emit(AuthLoading());
-    try {
-      final credential = await authRepository.signInWithEmailLink(
-        event.email,
-        event.link,
+      final user = await authRepository.signIn(
+        email: event.email,
+        password: event.password,
       );
-      emit(Authenticated(credential.user!));
+      print('[AUTH_BLOC] Sign in success → Authenticated');
+      emit(Authenticated(user));
     } catch (e) {
-      emit(AuthError(e.toString()));
+      final errorMsg = e.toString().replaceAll('Exception: ', '');
+      print('[AUTH_BLOC] Sign in error: $errorMsg');
+      emit(AuthError(errorMsg));
+      emit(Unauthenticated());
     }
   }
 
@@ -141,11 +107,5 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     await authRepository.signOut();
     emit(Unauthenticated());
-  }
-
-  @override
-  Future<void> close() {
-    _authSubscription?.cancel();
-    return super.close();
   }
 }

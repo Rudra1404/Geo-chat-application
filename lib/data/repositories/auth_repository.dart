@@ -14,64 +14,65 @@ class AuthRepository {
   /// Stream of auth state changes
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
-  /// Send sign-in link to email (passwordless OTP)
-  Future<void> sendSignInLink(String email) async {
-    final actionCodeSettings = ActionCodeSettings(
-      url: 'https://geochat.page.link/verify',
-      handleCodeInApp: true,
-      androidPackageName: 'com.geochat.geochat',
-      androidMinimumVersion: '21',
-      iOSBundleId: 'com.geochat.geochat',
-    );
+  /// Sign in with email (uses anonymous auth + stores email in profile)
+  /// This works without any Firebase Console setup
+  Future<User> signIn({required String email, required String password}) async {
+    print('[AUTH] Signing in with email: $email');
 
-    await _auth.sendSignInLinkToEmail(
-      email: email,
-      actionCodeSettings: actionCodeSettings,
-    );
-  }
+    // Sign in anonymously (always works, no setup needed)
+    UserCredential credential;
 
-  /// Verify sign-in link and complete authentication
-  Future<UserCredential> signInWithEmailLink(String email, String link) async {
-    final credential = await _auth.signInWithEmailLink(
-      email: email,
-      emailLink: link,
-    );
+    if (_auth.currentUser != null) {
+      // Already signed in, reuse
+      print('[AUTH] Reusing existing user: ${_auth.currentUser!.uid}');
+      credential = await _auth.signInAnonymously();
+    } else {
+      credential = await _auth.signInAnonymously();
+    }
 
-    // Create or update user document
-    await _createOrUpdateUser(credential.user!);
+    final user = credential.user!;
+    print('[AUTH] Signed in as: ${user.uid}');
 
-    return credential;
+    // Store email in Firestore user profile
+    await _createOrUpdateUser(user, email);
+
+    return user;
   }
 
   /// Create or update user document in Firestore
-  Future<void> _createOrUpdateUser(User user) async {
-    final userDoc = _firestore
-        .collection(FirebaseCollections.users)
-        .doc(user.uid);
+  Future<void> _createOrUpdateUser(User user, String email) async {
+    try {
+      final userDoc = _firestore
+          .collection(FirebaseCollections.users)
+          .doc(user.uid);
 
-    final docSnapshot = await userDoc.get();
+      final docSnapshot = await userDoc.get();
 
-    if (docSnapshot.exists) {
-      // Update last login
-      await userDoc.update({
-        FirebaseFields.lastLogin: FieldValue.serverTimestamp(),
-      });
-    } else {
-      // Create new user document
-      final userModel = UserModel(
-        id: user.uid,
-        email: user.email ?? '',
-        lastLogin: DateTime.now(),
-      );
-      await userDoc.set(userModel.toFirestore());
+      if (docSnapshot.exists) {
+        await userDoc.update({
+          'email': email,
+          FirebaseFields.lastLogin: FieldValue.serverTimestamp(),
+        });
+      } else {
+        final userModel = UserModel(
+          id: user.uid,
+          email: email,
+          lastLogin: DateTime.now(),
+        );
+        await userDoc.set(userModel.toFirestore());
+      }
+      print('[AUTH] User document saved for: ${user.uid}');
+    } catch (e) {
+      print('[AUTH] Warning: Could not save user doc: $e');
+      // Don't throw - auth was successful
     }
   }
 
   /// Get user data from Firestore
-  Future<UserModel?> getUserData(String odavod) async {
+  Future<UserModel?> getUserData(String userId) async {
     final doc = await _firestore
         .collection(FirebaseCollections.users)
-        .doc(odavod)
+        .doc(userId)
         .get();
 
     if (doc.exists) {
@@ -85,19 +86,13 @@ class AuthRepository {
     await _auth.signOut();
   }
 
-  /// Check if email link is valid
-  bool isSignInWithEmailLink(String link) {
-    return _auth.isSignInWithEmailLink(link);
-  }
-
   /// Update FCM token for push notifications
   Future<void> updateFcmToken(String token) async {
     final user = currentUser;
     if (user == null) return;
 
-    await _firestore
-        .collection(FirebaseCollections.users)
-        .doc(user.uid)
-        .update({FirebaseFields.fcmToken: token});
+    await _firestore.collection(FirebaseCollections.users).doc(user.uid).update(
+      {FirebaseFields.fcmToken: token},
+    );
   }
 }

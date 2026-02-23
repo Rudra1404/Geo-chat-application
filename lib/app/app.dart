@@ -13,11 +13,9 @@ class AppWrapper extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<AuthBloc, AuthState>(
       builder: (context, state) {
-        if (state is AuthLoading || state is AuthInitial) {
+        if (state is AuthInitial) {
           return const Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(),
-            ),
+            body: Center(child: CircularProgressIndicator()),
           );
         }
 
@@ -25,7 +23,7 @@ class AppWrapper extends StatelessWidget {
           return const ServerListScreen();
         }
 
-        // Unauthenticated or error state
+        // Unauthenticated, AuthLoading, or AuthError — stay on login screen
         return const LoginScreen();
       },
     );
