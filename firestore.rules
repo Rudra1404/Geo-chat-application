@@ -114,5 +114,41 @@ service cloud.firestore {
         request.resource.data.reporterId == request.auth.uid;
       allow update, delete: if false;
     }
+    
+    // Pending registrations — used for OTP email verification before account creation.
+    // Anyone (unauthenticated) can write/read their own email's OTP document.
+    // The document ID is the user's email address.
+    match /pending_registrations/{email} {
+      // Allow anyone to create/update their OTP document (needed before auth)
+      allow create: if request.resource.data.keys().hasAll(['otp', 'expiresAt', 'email'])
+        && request.resource.data.email == email
+        && request.resource.data.otp is string
+        && request.resource.data.otp.size() == 6;
+      
+      // Allow updating to mark as verified (adds 'verified' field)
+      allow update: if resource.data.email == email;
+      
+      // Allow reading to verify OTP
+      allow read: if true;
+      
+      // Allow deleting after registration complete
+      allow delete: if true;
+    }
+    
+    // Allow unauthenticated users to check if email already exists
+    // (needed to show proper error: "register first" vs "wrong password")
+    match /users/{userId} {
+      allow read: if isAuthenticated() || 
+        // Allow unauthenticated read only for email existence check (limit exposure)
+        request.query.limit <= 1;
+    }
+    
+    // Mail collection — used by "Trigger Email from Firestore" extension to send emails.
+    // Allow anyone (unauthenticated) to create mail documents so OTP emails can be
+    // sent before the user has logged in.
+    match /mail/{mailId} {
+      allow create: if true;
+      allow read, update, delete: if false; // Only the extension processes these
+    }
   }
 }

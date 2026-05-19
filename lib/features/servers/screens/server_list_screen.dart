@@ -5,6 +5,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../bloc/server_bloc.dart';
 import '../../../data/models/server_model.dart';
 import '../../../data/repositories/server_repository.dart';
+import '../../../features/auth/bloc/auth_bloc.dart';
 import '../../../features/settings/bloc/theme_bloc.dart';
 import '../../../shared/widgets/countdown_timer.dart';
 import 'create_server_screen.dart';
@@ -59,6 +60,11 @@ class _ServerListView extends StatelessWidget {
                 IconButton(
                   icon: const Icon(Icons.refresh),
                   onPressed: () => context.read<ServerBloc>().add(RefreshServers()),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.logout),
+                  tooltip: 'Logout',
+                  onPressed: () => _confirmLogout(context),
                 ),
               ],
             ),
@@ -127,6 +133,40 @@ class _ServerListView extends StatelessWidget {
         icon: const Icon(Icons.add),
         label: const Text('Create Server'),
       ).animate().fadeIn().scale(),
+    );
+  }
+
+  void _confirmLogout(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Icon(Icons.logout, color: cs.error, size: 24),
+            const SizedBox(width: 10),
+            const Text('Log Out'),
+          ],
+        ),
+        content: const Text(
+          'Are you sure you want to log out?\nYou will need to sign in again to use GeoChat.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: cs.error),
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              context.read<AuthBloc>().add(SignOutRequested());
+            },
+            child: const Text('Log Out'),
+          ),
+        ],
+      ),
     );
   }
 
