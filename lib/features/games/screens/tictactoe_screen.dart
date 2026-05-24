@@ -38,10 +38,10 @@ class _TicTacToeScreenState extends State<TicTacToeScreen> {
     _gameSubscription = _gameRepository
         .getGameStream(widget.server.id, widget.game.id)
         .listen((game) {
-      if (game != null && mounted) {
-        setState(() => _game = game);
-      }
-    });
+          if (game != null && mounted) {
+            setState(() => _game = game);
+          }
+        });
   }
 
   @override
@@ -57,7 +57,9 @@ class _TicTacToeScreenState extends State<TicTacToeScreen> {
     final serverColor = Color(widget.server.theme.primaryColor);
     final currentUserId = FirebaseAuth.instance.currentUser?.uid;
     final isMyTurn = _game.currentTurn == currentUserId;
-    final board = List<String?>.from(_game.state['board'] ?? List.filled(9, null));
+    final rawBoard =
+        (_game.state['board'] as List<dynamic>?) ?? List.filled(9, null);
+    final board = rawBoard.map((e) => e as String?).toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -74,12 +76,15 @@ class _TicTacToeScreenState extends State<TicTacToeScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   _PlayerCard(
-                    username: _game.players.isNotEmpty 
-                        ? _game.players[0].username 
+                    username: _game.players.isNotEmpty
+                        ? _game.players[0].username
                         : 'Waiting...',
                     symbol: 'X',
-                    isActive: _game.currentTurn == 
-                        (_game.players.isNotEmpty ? _game.players[0].odavod : ''),
+                    isActive:
+                        _game.currentTurn ==
+                        (_game.players.isNotEmpty
+                            ? _game.players[0].odavod
+                            : ''),
                     color: Colors.blue,
                   ),
                   Text(
@@ -90,22 +95,28 @@ class _TicTacToeScreenState extends State<TicTacToeScreen> {
                     ),
                   ),
                   _PlayerCard(
-                    username: _game.players.length > 1 
-                        ? _game.players[1].username 
+                    username: _game.players.length > 1
+                        ? _game.players[1].username
                         : 'Waiting...',
                     symbol: 'O',
-                    isActive: _game.currentTurn == 
-                        (_game.players.length > 1 ? _game.players[1].odavod : ''),
+                    isActive:
+                        _game.currentTurn ==
+                        (_game.players.length > 1
+                            ? _game.players[1].odavod
+                            : ''),
                     color: Colors.red,
                   ),
                 ],
               ),
-              
+
               const SizedBox(height: 32),
-              
+
               // Status
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   color: serverColor.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(12),
@@ -118,9 +129,9 @@ class _TicTacToeScreenState extends State<TicTacToeScreen> {
                   ),
                 ),
               ),
-              
+
               const SizedBox(height: 32),
-              
+
               // Board
               Expanded(
                 child: AspectRatio(
@@ -133,17 +144,19 @@ class _TicTacToeScreenState extends State<TicTacToeScreen> {
                     ),
                     child: GridView.builder(
                       physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        crossAxisSpacing: 8,
-                        mainAxisSpacing: 8,
-                      ),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            crossAxisSpacing: 8,
+                            mainAxisSpacing: 8,
+                          ),
                       itemCount: 9,
                       itemBuilder: (context, index) {
                         return _Cell(
                           value: board[index],
-                          enabled: isMyTurn && 
-                              _game.status == GameStatus.active && 
+                          enabled:
+                              isMyTurn &&
+                              _game.status == GameStatus.active &&
                               board[index] == null,
                           onTap: () => _makeMove(index),
                           serverColor: serverColor,
@@ -153,18 +166,16 @@ class _TicTacToeScreenState extends State<TicTacToeScreen> {
                   ),
                 ),
               ),
-              
+
               const SizedBox(height: 24),
-              
+
               // Play again button (if game is finished)
               if (_game.status == GameStatus.finished)
                 FilledButton.icon(
                   onPressed: () => Navigator.pop(context),
                   icon: const Icon(Icons.refresh),
                   label: const Text('Back to Lobby'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: serverColor,
-                  ),
+                  style: FilledButton.styleFrom(backgroundColor: serverColor),
                 ),
             ],
           ),
@@ -175,46 +186,60 @@ class _TicTacToeScreenState extends State<TicTacToeScreen> {
 
   String _getStatusText() {
     final currentUserId = FirebaseAuth.instance.currentUser?.uid;
-    
+
     if (_game.status == GameStatus.waiting) {
       return 'Waiting for opponent...';
     }
-    
+
     if (_game.status == GameStatus.finished) {
-      if (_game.winner == null) {
-        return "It's a draw!";
+      if (_game.winner == null || _game.winner == 'draw') {
+        return "It's a draw! 🤝";
       }
-      return _game.winner == currentUserId ? 'You won! 🎉' : 'You lost!';
+      return _game.winner == currentUserId ? 'You won! 🎉' : 'You lost! 😞';
     }
-    
-    return _game.currentTurn == currentUserId ? 'Your turn!' : "Opponent's turn";
+
+    return _game.currentTurn == currentUserId
+        ? 'Your turn!'
+        : "Opponent's turn...";
   }
 
   Future<void> _makeMove(int index) async {
     final currentUserId = FirebaseAuth.instance.currentUser?.uid;
     if (currentUserId == null) return;
+    if (_game.players.length < 2) return; // need two players to play
 
-    final board = List<String?>.from(_game.state['board'] ?? List.filled(9, null));
-    final symbol = _game.players[0].odavod == currentUserId ? 'X' : 'O';
+    final rawBoard =
+        (_game.state['board'] as List<dynamic>?) ?? List.filled(9, null);
+    final board = rawBoard.map((e) => e as String?).toList();
+
+    final isPlayer1 = _game.players[0].odavod == currentUserId;
+    final symbol = isPlayer1 ? 'X' : 'O';
     board[index] = symbol;
 
-    final winner = _checkWinner(board);
-    final isDraw = winner == null && board.every((cell) => cell != null);
-    final nextTurn = _game.players[0].odavod == currentUserId 
-        ? _game.players[1].odavod 
-        : _game.players[0].odavod;
+    final winnerSymbol = _checkWinner(board);
+    final isDraw = winnerSymbol == null && board.every((cell) => cell != null);
+
+    // Determine winner UID (or 'draw' for a tie, null if game continues)
+    String? winnerValue;
+    if (winnerSymbol != null) {
+      winnerValue = winnerSymbol == 'X'
+          ? _game.players[0].odavod
+          : _game.players[1].odavod;
+    } else if (isDraw) {
+      winnerValue = 'draw';
+    }
+
+    // Switch turn only if the game is still going
+    final nextTurn = (winnerValue == null)
+        ? (isPlayer1 ? _game.players[1].odavod : _game.players[0].odavod)
+        : null;
 
     await _gameRepository.makeMove(
       serverId: widget.server.id,
       gameId: widget.game.id,
-      newState: {
-        'board': board,
-        'moves': (_game.state['moves'] ?? 0) + 1,
-      },
-      nextTurn: winner != null || isDraw ? null : nextTurn,
-      winner: winner != null 
-          ? (symbol == 'X' ? _game.players[0].odavod : _game.players[1].odavod)
-          : (isDraw ? 'draw' : null),
+      newState: {'board': board, 'moves': (_game.state['moves'] ?? 0) + 1},
+      nextTurn: nextTurn,
+      winner: winnerValue,
     );
   }
 
@@ -222,7 +247,7 @@ class _TicTacToeScreenState extends State<TicTacToeScreen> {
     const winPatterns = [
       [0, 1, 2], [3, 4, 5], [6, 7, 8], // Rows
       [0, 3, 6], [1, 4, 7], [2, 5, 8], // Columns
-      [0, 4, 8], [2, 4, 6],            // Diagonals
+      [0, 4, 8], [2, 4, 6], // Diagonals
     ];
 
     for (final pattern in winPatterns) {
@@ -297,24 +322,52 @@ class _Cell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isX = value == 'X';
+    final isO = value == 'O';
+    final hasValue = isX || isO;
 
-    return Material(
-      color: value != null
-          ? (value == 'X' ? Colors.blue : Colors.red).withOpacity(0.2)
-          : colorScheme.surface,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        borderRadius: BorderRadius.circular(12),
+    final cellColor = isX
+        ? Colors.blue
+        : isO
+        ? Colors.red
+        : colorScheme.surfaceContainerHigh;
+
+    return GestureDetector(
+      onTap: enabled ? onTap : null,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        decoration: BoxDecoration(
+          color: cellColor,
+          borderRadius: BorderRadius.circular(12),
+          border: hasValue
+              ? null
+              : Border.all(color: colorScheme.outlineVariant, width: 1.5),
+          boxShadow: hasValue
+              ? [
+                  BoxShadow(
+                    color: cellColor.withOpacity(0.5),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : null,
+        ),
         child: Center(
-          child: value != null
+          child: hasValue
               ? Text(
                   value!,
-                  style: TextStyle(
-                    fontSize: 48,
-                    fontWeight: FontWeight.bold,
-                    color: value == 'X' ? Colors.blue : Colors.red,
+                  style: const TextStyle(
+                    fontSize: 52,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                    height: 1,
                   ),
+                )
+              : enabled
+              ? Icon(
+                  Icons.add,
+                  color: colorScheme.onSurface.withOpacity(0.15),
+                  size: 28,
                 )
               : null,
         ),
