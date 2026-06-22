@@ -4,6 +4,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../../data/models/server_model.dart';
 import '../../../data/repositories/server_repository.dart';
+import '../../../core/session/server_session.dart';
 
 // Events
 abstract class ServerEvent extends Equatable {
@@ -45,10 +46,12 @@ class JoinServer extends ServerEvent {
 
 class LeaveServer extends ServerEvent {
   final String serverId;
-  const LeaveServer(this.serverId);
+  final String username;
+
+  const LeaveServer(this.serverId, this.username);
 
   @override
-  List<Object?> get props => [serverId];
+  List<Object?> get props => [serverId, username];
 }
 
 // States
@@ -184,7 +187,8 @@ class ServerBloc extends Bloc<ServerEvent, ServerState> {
     Emitter<ServerState> emit,
   ) async {
     try {
-      await serverRepository.leaveServer(event.serverId);
+      await serverRepository.leaveServer(event.serverId, event.username);
+      ServerSession.clear();
       add(LoadNearbyServers());
     } catch (e) {
       emit(ServerError(e.toString()));

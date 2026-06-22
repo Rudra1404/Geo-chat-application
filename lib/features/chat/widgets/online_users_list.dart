@@ -5,11 +5,13 @@ import '../../../data/models/member_model.dart';
 class OnlineUsersList extends StatelessWidget {
   final List<MemberModel> members;
   final Color serverColor;
+  final String creatorId;
 
   const OnlineUsersList({
     super.key,
     required this.members,
     required this.serverColor,
+    required this.creatorId,
   });
 
   @override
@@ -117,6 +119,7 @@ class OnlineUsersList extends StatelessWidget {
           member: member,
           isOnline: isOnline,
           serverColor: serverColor,
+          isCreator: member.odavod == creatorId,
         )),
       ],
     );
@@ -127,11 +130,13 @@ class _MemberTile extends StatelessWidget {
   final MemberModel member;
   final bool isOnline;
   final Color serverColor;
+  final bool isCreator;
 
   const _MemberTile({
     required this.member,
     required this.isOnline,
     required this.serverColor,
+    required this.isCreator,
   });
 
   @override
@@ -171,13 +176,39 @@ class _MemberTile extends StatelessWidget {
             ),
         ],
       ),
-      title: Text(
-        member.username,
-        style: theme.textTheme.bodyLarge?.copyWith(
-          color: isOnline 
-              ? colorScheme.onSurface 
-              : colorScheme.onSurface.withOpacity(0.5),
-        ),
+      title: Row(
+        children: [
+          if (isCreator)
+            const Text('👑 ', style: TextStyle(fontSize: 14)),
+          Expanded(
+            child: Text(
+              member.username,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: isOnline 
+                    ? colorScheme.onSurface 
+                    : colorScheme.onSurface.withOpacity(0.5),
+                fontWeight: isCreator ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ),
+          if (isCreator)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFB300).withOpacity(0.15),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFFFB300).withOpacity(0.4)),
+              ),
+              child: const Text(
+                'Creator',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Color(0xFFFFB300),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+        ],
       ),
       subtitle: member.isTyping
           ? Text(

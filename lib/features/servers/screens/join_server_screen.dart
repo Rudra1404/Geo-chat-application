@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../bloc/server_bloc.dart';
+import '../../../core/session/server_session.dart';
 import '../../../data/models/server_model.dart';
 import '../../../data/repositories/server_repository.dart';
 import '../../../features/chat/screens/chat_screen.dart';
@@ -44,6 +45,8 @@ class _JoinServerScreenState extends State<JoinServerScreen> {
       child: BlocConsumer<ServerBloc, ServerState>(
         listener: (context, state) {
           if (state is ServerJoined) {
+            // Save session so back → same server resumes without username prompt
+            ServerSession.enter(state.serverId, state.username);
             Navigator.of(context).pushReplacement(
               MaterialPageRoute(
                 builder: (_) => ChatScreen(
@@ -54,7 +57,10 @@ class _JoinServerScreenState extends State<JoinServerScreen> {
             );
           } else if (state is ServerError) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(state.message)),
+              SnackBar(
+                content: Text(state.message),
+                duration: const Duration(seconds: 4),
+              ),
             );
           }
         },

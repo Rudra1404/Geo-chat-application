@@ -6,6 +6,7 @@ import '../../../data/models/message_model.dart';
 import '../../../data/models/member_model.dart';
 import '../../../data/repositories/chat_repository.dart';
 import '../../../data/repositories/server_repository.dart';
+import '../../../core/session/server_session.dart';
 
 // Events
 abstract class ChatEvent extends Equatable {
@@ -27,6 +28,8 @@ class LoadChat extends ChatEvent {
   @override
   List<Object?> get props => [serverId, username];
 }
+
+class LeaveServer extends ChatEvent {}
 
 class SendMessage extends ChatEvent {
   final String content;
@@ -155,6 +158,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required this.serverRepository,
   }) : super(ChatInitial()) {
     on<LoadChat>(_onLoadChat);
+    on<LeaveServer>(_onLeaveServer);
     on<SendMessage>(_onSendMessage);
     on<UpdateTypingStatus>(_onUpdateTypingStatus);
     on<LoadMoreMessages>(_onLoadMoreMessages);
@@ -166,15 +170,15 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     emit(ChatLoading());
 
     try {
-      // Set online status
+      // The user already joined in ServerBloc — just mark them online.
       await serverRepository.updateOnlineStatus(event.serverId, true);
 
-      // Subscribe to messages
+      // Subscribe to real-time message stream
       _messagesSubscription = chatRepository
           .getMessagesStream(event.serverId)
           .listen((messages) => add(MessagesUpdated(messages)));
 
-      // Subscribe to members
+      // Subscribe to real-time members stream
       _membersSubscription = serverRepository
           .getMembersStream(event.serverId)
           .listen((members) => add(MembersUpdated(members)));
@@ -186,8 +190,24 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         members: const [],
       ));
     } catch (e) {
-      emit(ChatError(e.toString()));
+      emit(ChatError(e.toString().replaceAll('Exception: ', '')));
     }
+  }
+
+  Future<void> _onLeaveServer(
+    LeaveServer event,
+    Emitter<ChatState> emit,
+  ) async {
+    if (state is! ChatLoaded) return;
+    final currentState = state as ChatLoaded;
+    try {
+      await serverRepository.updateTypingStatus(currentState.serverId, false);
+      await serverRepository.leaveServer(
+        currentState.serverId,
+        currentState.username,
+      );
+      ServerSession.clear(); // Clear in-memory session
+    } catch (_) {}
   }
 
   Future<void> _onSendMessage(SendMessage event, Emitter<ChatState> emit) async {
@@ -276,7 +296,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Future<void> close() async {
     if (state is ChatLoaded) {
       final currentState = state as ChatLoaded;
-      await serverRepository.updateOnlineStatus(currentState.serverId, false);
+      // Mark as offline when bloc is disposed (app goes to background/screen closes)
+      try {
+        await serverRepository.updateOnlineStatus(currentState.serverId, false);
+      } catch (_) {}
     }
     _messagesSubscription?.cancel();
     _membersSubscription?.cancel();

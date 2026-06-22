@@ -7,6 +7,7 @@ import '../widgets/message_bubble.dart';
 import '../widgets/message_input.dart';
 import '../widgets/typing_indicator.dart';
 import '../widgets/online_users_list.dart';
+import '../../../data/models/message_model.dart';
 import '../../../data/models/server_model.dart';
 import '../../../data/models/member_model.dart';
 import '../../../data/repositories/chat_repository.dart';
@@ -193,11 +194,19 @@ class _ChatView extends StatelessWidget {
                         itemCount: state.messages.length,
                         itemBuilder: (context, index) {
                           final message = state.messages[index];
+
+                          // Render system messages (join/leave) as centered pills
+                          if (message.type == MessageType.system) {
+                            return _SystemMessagePill(content: message.content);
+                          }
+
                           final isMe = message.username == username;
+                          final isCreator = message.userId == server.creatorId;
                           
                           return MessageBubble(
                             message: message,
                             isMe: isMe,
+                            isCreator: isCreator,
                             serverColor: serverColor,
                             onReport: () => _showReportDialog(context, message.id),
                           );
@@ -296,11 +305,13 @@ class _ChatView extends StatelessWidget {
       builder: (_) => OnlineUsersList(
         members: members,
         serverColor: Color(server.theme.primaryColor),
+        creatorId: server.creatorId,
       ),
     );
   }
 
   void _showLeaveConfirmation(BuildContext context) {
+    final chatBloc = context.read<ChatBloc>();
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -313,8 +324,9 @@ class _ChatView extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () {
-              Navigator.pop(context);
-              Navigator.pop(context);
+              Navigator.pop(context); // close dialog
+              chatBloc.add(LeaveServer()); // actually leave and delete member doc
+              Navigator.pop(context); // go back to server list
             },
             child: const Text('Leave'),
           ),
@@ -344,6 +356,36 @@ class _ChatView extends StatelessWidget {
             child: const Text('Report'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Centered pill for system messages like "rudra joined" or "hi joined as qwe"
+class _SystemMessagePill extends StatelessWidget {
+  final String content;
+  const _SystemMessagePill({required this.content});
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: colorScheme.onSurface.withOpacity(0.08),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            content,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurface.withOpacity(0.55),
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ),
       ),
     );
   }

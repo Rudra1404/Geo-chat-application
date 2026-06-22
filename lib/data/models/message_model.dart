@@ -6,6 +6,7 @@ enum MessageType {
   emoji,
   image,
   gameInvite,
+  system, // Join/leave notifications
 }
 
 class MessageModel extends Equatable {

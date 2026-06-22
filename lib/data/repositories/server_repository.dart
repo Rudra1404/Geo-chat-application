@@ -107,58 +107,164 @@ class ServerRepository {
     return servers;
   }
 
-  /// Join a server with a username
-  Future<MemberModel> joinServer(String serverId, String username) async {
+  /// Join a server with a username.
+  /// Returns a record with the member model and the previous username (null if first join).
+  /// Throws if username is already taken by another user.
+  Future<({MemberModel member, String? previousUsername})> joinServer(
+    String serverId,
+    String username,
+  ) async {
     final user = _auth.currentUser;
     if (user == null) throw Exception('User not authenticated');
+
+    final membersRef = _firestore
+        .collection(FirebaseCollections.servers)
+        .doc(serverId)
+        .collection(FirebaseCollections.members);
+
+    // ── 1. Check username uniqueness (must not be taken by a DIFFERENT user) ──
+    final usernameQuery = await membersRef
+        .where('username', isEqualTo: username)
+        .get();
+    final isTakenByOther =
+        usernameQuery.docs.any((doc) => doc.id != user.uid);
+    if (isTakenByOther) {
+      throw Exception(
+          'The username "$username" is already taken in this server.\nPlease choose a different name.');
+    }
+
+    // ── 2. Check if this user already has a member doc (rejoin) ──
+    final existingDoc = await membersRef.doc(user.uid).get();
+    final isNewMember = !existingDoc.exists;
+    String? previousUsername;
+
+    if (!isNewMember) {
+      final data = existingDoc.data() as Map<String, dynamic>;
+      final oldUsername = data['username'] as String? ?? '';
+      // Only track previous username if it's different from the new one
+      if (oldUsername != username) previousUsername = oldUsername;
+    }
+
+    // ── 3. Write member document ──
+    final joinedAt = isNewMember
+        ? DateTime.now()
+        : ((existingDoc.data() as Map<String, dynamic>)['joinedAt']
+                    as Timestamp?)
+                ?.toDate() ??
+            DateTime.now();
 
     final memberData = MemberModel(
       odavod: user.uid,
       username: username,
-      joinedAt: DateTime.now(),
+      joinedAt: joinedAt,
       isOnline: true,
       isTyping: false,
     );
 
-    // Add member to server
-    await _firestore
-        .collection(FirebaseCollections.servers)
-        .doc(serverId)
-        .collection(FirebaseCollections.members)
-        .doc(user.uid)
-        .set(memberData.toFirestore());
+    await membersRef.doc(user.uid).set({
+      'username': username,
+      'isOnline': true,
+      'isTyping': false,
+      if (isNewMember) 'joinedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
 
-    // Increment member count
-    await _firestore
-        .collection(FirebaseCollections.servers)
-        .doc(serverId)
-        .update({
-          FirebaseFields.memberCount: FieldValue.increment(1),
-        });
+    // ── 4. Only increment count for brand-new members ──
+    if (isNewMember) {
+      await _firestore
+          .collection(FirebaseCollections.servers)
+          .doc(serverId)
+          .update({FirebaseFields.memberCount: FieldValue.increment(1)});
+    }
 
-    return memberData;
+    // ── 5. Send the join notification system message ──
+    // Only send if: brand new member OR username changed.
+    // If same user rejoins with same username (session resume), stay silent.
+    final isNameChange = previousUsername != null;
+    if (isNewMember || isNameChange) {
+      await _sendJoinMessage(
+        serverId: serverId,
+        userId: user.uid,
+        username: username,
+        previousUsername: previousUsername,
+      );
+    }
+
+    return (member: memberData, previousUsername: previousUsername);
   }
 
-  /// Leave a server
-  Future<void> leaveServer(String serverId) async {
+  /// Send a join system message directly to the server's messages collection.
+  Future<void> _sendJoinMessage({
+    required String serverId,
+    required String userId,
+    required String username,
+    required String? previousUsername,
+  }) async {
+    await _sendSystemMessage(
+      serverId: serverId,
+      userId: userId,
+      content: '$username joined',
+    );
+  }
+
+  /// Send a leave system message.
+  Future<void> _sendLeaveMessage({
+    required String serverId,
+    required String userId,
+    required String username,
+  }) async {
+    await _sendSystemMessage(
+      serverId: serverId,
+      userId: userId,
+      content: '$username left',
+    );
+  }
+
+  /// Base helper to write any system message into the messages subcollection.
+  Future<void> _sendSystemMessage({
+    required String serverId,
+    required String userId,
+    required String content,
+  }) async {
+    await _firestore
+        .collection(FirebaseCollections.servers)
+        .doc(serverId)
+        .collection(FirebaseCollections.messages)
+        .add({
+      'userId': userId,
+      'username': 'system',
+      'content': content,
+      'type': 'system',
+      'createdAt': FieldValue.serverTimestamp(),
+      'reactions': [],
+    });
+  }
+
+  /// Leave a server — sends a leave message, deletes member doc, decrements count.
+  Future<void> leaveServer(String serverId, String username) async {
     final user = _auth.currentUser;
     if (user == null) return;
 
-    // Remove member from server
-    await _firestore
+    final membersRef = _firestore
         .collection(FirebaseCollections.servers)
         .doc(serverId)
-        .collection(FirebaseCollections.members)
-        .doc(user.uid)
-        .delete();
+        .collection(FirebaseCollections.members);
 
-    // Decrement member count
+    final existingDoc = await membersRef.doc(user.uid).get();
+    if (!existingDoc.exists) return; // Already left
+
+    // Send "X left" system message before removing
+    await _sendLeaveMessage(
+      serverId: serverId,
+      userId: user.uid,
+      username: username,
+    );
+
+    await membersRef.doc(user.uid).delete();
+
     await _firestore
         .collection(FirebaseCollections.servers)
         .doc(serverId)
-        .update({
-          FirebaseFields.memberCount: FieldValue.increment(-1),
-        });
+        .update({FirebaseFields.memberCount: FieldValue.increment(-1)});
   }
 
   /// Stream of server members
@@ -177,12 +283,16 @@ class ServerRepository {
     final user = _auth.currentUser;
     if (user == null) return;
 
-    await _firestore
-        .collection(FirebaseCollections.servers)
-        .doc(serverId)
-        .collection(FirebaseCollections.members)
-        .doc(user.uid)
-        .update({FirebaseFields.isOnline: isOnline});
+    try {
+      await _firestore
+          .collection(FirebaseCollections.servers)
+          .doc(serverId)
+          .collection(FirebaseCollections.members)
+          .doc(user.uid)
+          .set({FirebaseFields.isOnline: isOnline}, SetOptions(merge: true));
+    } catch (_) {
+      // Member doc may not exist (e.g. user navigated here without joining)
+    }
   }
 
   /// Update typing status
@@ -190,15 +300,19 @@ class ServerRepository {
     final user = _auth.currentUser;
     if (user == null) return;
 
-    await _firestore
-        .collection(FirebaseCollections.servers)
-        .doc(serverId)
-        .collection(FirebaseCollections.members)
-        .doc(user.uid)
-        .update({
-          FirebaseFields.isTyping: isTyping,
-          if (isTyping) FirebaseFields.lastTypingAt: FieldValue.serverTimestamp(),
-        });
+    try {
+      await _firestore
+          .collection(FirebaseCollections.servers)
+          .doc(serverId)
+          .collection(FirebaseCollections.members)
+          .doc(user.uid)
+          .set({
+        FirebaseFields.isTyping: isTyping,
+        if (isTyping) FirebaseFields.lastTypingAt: FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (_) {
+      // Silently ignore if member doc doesn't exist
+    }
   }
 
   /// Get server by ID

@@ -3,9 +3,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../bloc/server_bloc.dart';
+import '../../../core/session/server_session.dart';
 import '../../../data/models/server_model.dart';
 import '../../../data/repositories/server_repository.dart';
 import '../../../features/auth/bloc/auth_bloc.dart';
+import '../../../features/chat/screens/chat_screen.dart';
 import '../../../features/settings/bloc/theme_bloc.dart';
 import '../../../shared/widgets/countdown_timer.dart';
 import 'create_server_screen.dart';
@@ -223,11 +225,7 @@ class _ServerCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => JoinServerScreen(server: server),
-          ),
-        ),
+        onTap: () => _handleTap(context),
         borderRadius: BorderRadius.circular(16),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -304,5 +302,33 @@ class _ServerCard extends StatelessWidget {
         ),
       ),
     );
+  }
+  void _handleTap(BuildContext context) {
+    if (ServerSession.isIn(server.id)) {
+      // ── Resume: same server, same username — skip username screen ──
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ChatScreen(
+            server: server,
+            username: ServerSession.username!,
+          ),
+        ),
+      );
+    } else {
+      // ── If in a different server, leave it first ──
+      if (ServerSession.hasSession) {
+        context.read<ServerRepository>().leaveServer(
+          ServerSession.serverId!,
+          ServerSession.username!,
+        );
+        ServerSession.clear();
+      }
+      // ── Go to username screen for new server ──
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => JoinServerScreen(server: server),
+        ),
+      );
+    }
   }
 }

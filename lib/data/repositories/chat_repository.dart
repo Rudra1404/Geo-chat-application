@@ -41,6 +41,26 @@ class ChatRepository {
     return message.copyWith(id: docRef.id);
   }
 
+  /// Send a system notification message (join/leave events).
+  /// These are displayed differently in the UI — centered and greyed out.
+  Future<void> sendSystemMessage({
+    required String serverId,
+    required String content,
+  }) async {
+    await _firestore
+        .collection(FirebaseCollections.servers)
+        .doc(serverId)
+        .collection(FirebaseCollections.messages)
+        .add({
+      'userId': 'system',
+      'username': 'system',
+      'content': content,
+      'type': 'system',
+      'createdAt': FieldValue.serverTimestamp(),
+      'reactions': [],
+    });
+  }
+
   /// Stream of messages for a server
   Stream<List<MessageModel>> getMessagesStream(String serverId) {
     return _firestore

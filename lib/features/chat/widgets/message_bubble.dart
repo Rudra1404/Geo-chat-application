@@ -6,6 +6,7 @@ import '../../../data/models/message_model.dart';
 class MessageBubble extends StatelessWidget {
   final MessageModel message;
   final bool isMe;
+  final bool isCreator;
   final Color serverColor;
   final VoidCallback onReport;
 
@@ -13,6 +14,7 @@ class MessageBubble extends StatelessWidget {
     super.key,
     required this.message,
     required this.isMe,
+    required this.isCreator,
     required this.serverColor,
     required this.onReport,
   });
@@ -55,16 +57,43 @@ class MessageBubble extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Username (for others' messages)
+              // Username row (for others' messages)
               if (!isMe) ...[
-                Text(
-                  message.username,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: serverColor,
-                    fontWeight: FontWeight.bold,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (isCreator)
+                      const Text('👑 ', style: TextStyle(fontSize: 12)),
+                    Text(
+                      message.username,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: isCreator
+                            ? const Color(0xFFFFB300) // gold for creator
+                            : serverColor,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 4),
+              ],
+              // Crown indicator for my own messages when I'm the creator
+              if (isMe && isCreator) ...[
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('👑', style: TextStyle(fontSize: 10)),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Creator',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: Colors.white.withOpacity(0.8),
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
               ],
               
               // Message content

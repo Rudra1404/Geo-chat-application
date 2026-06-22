@@ -5,6 +5,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../bloc/server_bloc.dart';
 import '../../../data/models/server_model.dart';
 import '../../../data/repositories/server_repository.dart';
+import 'join_server_screen.dart';
 
 class CreateServerScreen extends StatefulWidget {
   const CreateServerScreen({super.key});
@@ -49,8 +50,15 @@ class _CreateServerScreenState extends State<CreateServerScreen> {
       child: BlocConsumer<ServerBloc, ServerState>(
         listener: (context, state) {
           if (state is ServerCreated) {
-            Navigator.of(context).pop();
-            Navigator.of(context).pop(state.server);
+            // Go directly to JoinServerScreen so creator can set their username
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(
+                builder: (_) => JoinServerScreen(
+                  server: state.server,
+                  isCreator: true,
+                ),
+              ),
+            );
           } else if (state is ServerError) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text(state.message)),
