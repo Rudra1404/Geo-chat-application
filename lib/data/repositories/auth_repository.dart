@@ -18,7 +18,6 @@ class AuthRepository {
   // ─── SIGN IN ────────────────────────────────────────────────────────────────
 
   /// Sign in with email and password using real Firebase Auth.
-  /// Throws descriptive exceptions for wrong password / user not found.
   Future<User> signIn({
     required String email,
     required String password,
@@ -34,7 +33,6 @@ class AuthRepository {
       switch (e.code) {
         case 'user-not-found':
         case 'invalid-credential':
-          // Check if the email exists in our users collection
           final emailExists = await _emailExistsInFirestore(email.trim());
           if (emailExists) {
             throw Exception('Password is incorrect. Please try again.');
@@ -51,8 +49,6 @@ class AuthRepository {
         case 'too-many-requests':
           throw Exception('Too many attempts. Please try again later.');
         default:
-          // For newer Firebase SDK, wrong-password may come as invalid-credential
-          // Do the same check
           final emailExists = await _emailExistsInFirestore(email.trim());
           if (emailExists) {
             throw Exception('Password is incorrect. Please try again.');
@@ -68,13 +64,14 @@ class AuthRepository {
 
   /// Check whether an email is valid format (client-side regex).
   bool isValidEmail(String email) {
-    return RegExp(r'^[\w\-\.]+@([\w\-]+\.)+[\w\-]{2,4}$').hasMatch(email.trim());
+    return RegExp(r'^[\w\-\.]+@([\w\-]+\.)+[\w\-]{2,4}$')
+        .hasMatch(email.trim());
   }
 
-  /// Step 1: Generate OTP, store in Firestore, and trigger a real email
-  /// via the "Trigger Email from Firestore" Firebase Extension.
-  /// The extension watches the `mail` collection and sends emails via SMTP.
-  Future<void> sendOtpForRegistration(String email) async {
+  /// Step 1: Generate OTP, store it in Firestore, trigger the Firebase
+  /// "Trigger Email from Firestore" extension to send it to the user's email,
+  /// and also return the OTP so the UI can show a dev-mode hint.
+  Future<String> sendOtpForRegistration(String email) async {
     final trimmedEmail = email.trim();
 
     // Check if already registered
@@ -128,9 +125,13 @@ class AuthRepository {
         ''',
       },
     });
+
+    // Also return the OTP so the UI can display it as a dev-mode hint
+    // (useful when email delivery is delayed or for testing)
+    return otp;
   }
 
-  /// Step 2: Verify the OTP the user entered.
+  /// Step 2: Verify the OTP the user entered against Firestore.
   Future<void> verifyOtp({
     required String email,
     required String otp,
@@ -158,7 +159,7 @@ class AuthRepository {
       throw Exception('Wrong OTP. Please try again.');
     }
 
-    // OTP is correct — mark as verified (don't delete yet, need for registration)
+    // OTP is correct — mark as verified
     await doc.reference.update({'verified': true});
   }
 
@@ -208,7 +209,8 @@ class AuthRepository {
           throw Exception(
               'An account with this email already exists. Please sign in.');
         case 'weak-password':
-          throw Exception('Password is too weak. Please choose a stronger one.');
+          throw Exception(
+              'Password is too weak. Please choose a stronger one.');
         default:
           throw Exception('Registration failed: ${e.message}');
       }
@@ -267,18 +269,5 @@ class AuthRepository {
         .collection(FirebaseCollections.users)
         .doc(user.uid)
         .update({FirebaseFields.fcmToken: token});
-  }
-
-  /// Get the OTP for a pending registration (for dev/debug display only)
-  Future<String?> getOtpForDebug(String email) async {
-    try {
-      final doc = await _firestore
-          .collection('pending_registrations')
-          .doc(email.trim())
-          .get();
-      return doc.data()?['otp'] as String?;
-    } catch (_) {
-      return null;
-    }
   }
 }

@@ -512,8 +512,33 @@ class _RegisterPanelState extends State<_RegisterPanel> {
           ),
         ).animate().fadeIn(delay: 100.ms),
 
-        const SizedBox(height: 28),
+        const SizedBox(height: 12),
 
+        // Info tip
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: cs.primaryContainer.withOpacity(0.25),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: cs.primary.withOpacity(0.2)),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.info_outline, color: cs.primary, size: 16),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Didn\'t receive it? Check your spam/junk folder.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurface.withOpacity(0.75),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ).animate().fadeIn(delay: 150.ms),
+
+        const SizedBox(height: 24),
 
         // OTP input
         PinCodeTextField(
@@ -537,7 +562,7 @@ class _RegisterPanelState extends State<_RegisterPanel> {
           enableActiveFill: true,
           onChanged: (_) {},
           onCompleted: (_) {},
-        ).animate().fadeIn(delay: 150.ms),
+        ).animate().fadeIn(delay: 200.ms),
 
         const SizedBox(height: 20),
 
@@ -562,7 +587,7 @@ class _RegisterPanelState extends State<_RegisterPanel> {
             'Verify Code',
             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
           ),
-        ).animate().fadeIn(delay: 200.ms),
+        ).animate().fadeIn(delay: 250.ms),
 
         const SizedBox(height: 14),
 
@@ -575,7 +600,7 @@ class _RegisterPanelState extends State<_RegisterPanel> {
             'Resend Code',
             style: TextStyle(color: cs.primary, fontWeight: FontWeight.w500),
           ),
-        ).animate().fadeIn(delay: 250.ms),
+        ).animate().fadeIn(delay: 300.ms),
       ],
     );
   }

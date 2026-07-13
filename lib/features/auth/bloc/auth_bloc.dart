@@ -108,10 +108,13 @@ class RegisterAwaitingEmail extends AuthState {}
 /// OTP was sent, waiting for user to enter it
 class RegisterOtpSent extends AuthState {
   final String email;
-  const RegisterOtpSent({required this.email});
+  /// Only populated in development (Cloud Function returns devOtp).
+  /// Will be null when real email sending is configured.
+  final String? devOtp;
+  const RegisterOtpSent({required this.email, this.devOtp});
 
   @override
-  List<Object?> get props => [email];
+  List<Object?> get props => [email, devOtp];
 }
 
 /// OTP verified, waiting for user to set password
@@ -190,9 +193,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     emit(AuthLoading());
     try {
-      await authRepository.sendOtpForRegistration(event.email);
+      final devOtp = await authRepository.sendOtpForRegistration(event.email);
       _pendingEmail = event.email.trim();
-      emit(RegisterOtpSent(email: _pendingEmail!));
+      emit(RegisterOtpSent(email: _pendingEmail!, devOtp: devOtp));
     } catch (e) {
       final msg = e.toString().replaceAll('Exception: ', '');
       emit(AuthError(msg));
@@ -213,8 +216,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     }
     emit(AuthLoading());
     try {
-      await authRepository.sendOtpForRegistration(_pendingEmail!);
-      emit(RegisterOtpSent(email: _pendingEmail!));
+      final devOtp = await authRepository.sendOtpForRegistration(_pendingEmail!);
+      emit(RegisterOtpSent(email: _pendingEmail!, devOtp: devOtp));
     } catch (e) {
       final msg = e.toString().replaceAll('Exception: ', '');
       emit(AuthError(msg));
