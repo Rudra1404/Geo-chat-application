@@ -55,7 +55,7 @@ class GameRepository {
         .doc(gameId)
         .update({
           FirebaseFields.players: FieldValue.arrayUnion([
-            {'odavod': user.uid, 'username': username}
+            {'odavod': user.uid, 'username': username},
           ]),
           FirebaseFields.status: GameStatus.active.name,
         });
@@ -69,17 +69,17 @@ class GameRepository {
     String? nextTurn,
     String? winner,
   }) async {
-    final updates = <String, dynamic>{
-      FirebaseFields.gameState: newState,
-    };
-
-    if (nextTurn != null) {
-      updates[FirebaseFields.currentTurn] = nextTurn;
-    }
+    final updates = <String, dynamic>{FirebaseFields.gameState: newState};
 
     if (winner != null) {
+      // Game is over — record winner/draw and clear the active turn
       updates[FirebaseFields.winner] = winner;
       updates[FirebaseFields.status] = GameStatus.finished.name;
+      updates[FirebaseFields.currentTurn] =
+          null; // clear so UI stops showing turns
+    } else {
+      // Game continues — advance to the next player's turn
+      updates[FirebaseFields.currentTurn] = nextTurn;
     }
 
     await _firestore
@@ -98,9 +98,11 @@ class GameRepository {
         .collection(FirebaseCollections.games)
         .orderBy(FirebaseFields.createdAt, descending: true)
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => GameModel.fromFirestore(doc, serverId))
-            .toList());
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => GameModel.fromFirestore(doc, serverId))
+              .toList(),
+        );
   }
 
   /// Stream of a specific game
@@ -111,17 +113,16 @@ class GameRepository {
         .collection(FirebaseCollections.games)
         .doc(gameId)
         .snapshots()
-        .map((doc) => doc.exists ? GameModel.fromFirestore(doc, serverId) : null);
+        .map(
+          (doc) => doc.exists ? GameModel.fromFirestore(doc, serverId) : null,
+        );
   }
 
   /// Get initial game state based on type
   Map<String, dynamic> _getInitialGameState(GameType type) {
     switch (type) {
       case GameType.tictactoe:
-        return {
-          'board': List.filled(9, null),
-          'moves': 0,
-        };
+        return {'board': List.filled(9, null), 'moves': 0};
       case GameType.rps:
         return {
           'player1Choice': null,

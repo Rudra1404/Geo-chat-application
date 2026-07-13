@@ -8,10 +8,7 @@ import 'package:flutter/foundation.dart'
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
-      throw UnsupportedError(
-        'DefaultFirebaseOptions have not been configured for web - '
-        'you can reconfigure this by running the FlutterFire CLI again.',
-      );
+      return web;
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
@@ -49,5 +46,14 @@ class DefaultFirebaseOptions {
     messagingSenderId: '368055261248',
     projectId: 'geochat-a1983',
     storageBucket: 'geochat-a1983.firebasestorage.app',
+  );
+
+  static const FirebaseOptions web = FirebaseOptions(
+    apiKey: 'AIzaSyA4rAkcb_KIkW5Eskm2EIO64wCeSAU22SI',
+    appId: '1:368055261248:web:geochat-a1983-web',
+    messagingSenderId: '368055261248',
+    projectId: 'geochat-a1983',
+    storageBucket: 'geochat-a1983.firebasestorage.app',
+    authDomain: 'geochat-a1983.firebaseapp.com',
   );
 }
